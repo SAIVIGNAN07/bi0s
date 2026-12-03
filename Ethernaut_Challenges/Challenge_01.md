@@ -56,7 +56,7 @@ if (contributions[msg.sender] > contributions[owner]) {
 }
 ```
 
-This confirmed my understanding that a user could become the owner by contributing more than the current owner's contribution.
+Based on this condition, I understood that a user could become the owner by contributing more than the current owner's contribution.
 
 However, when I checked the original owner's contribution, I found that it was **1000 ETH**.
 
@@ -72,8 +72,6 @@ constructor() {
 Contributing more than 1000 ETH was not a practical approach.
 
 Therefore, I decided to explore the other available functions.
-
-* * *
 
 ### Step 2 — Inspect the `receive()` Function
 
@@ -97,8 +95,6 @@ Unlike the `contribute()` function, it did not compare my contribution with the 
 
 This gave me another way to become the owner.
 
-* * *
-
 ### Step 3 — Make a Small Contribution
 
 First, I contributed a very small amount of Ether to the contract.
@@ -109,8 +105,6 @@ This registered my address in the contract's contributions mapping.
 
 Now, my contribution was greater than zero, satisfying one of the conditions in the `receive()` function.
 
-* * *
-
 ### Step 4 — Send Ether with Empty Call Data
 
 Next, I sent another `0.001 wei` directly to the contract address.
@@ -118,8 +112,6 @@ Next, I sent another `0.001 wei` directly to the contract address.
 I simply specified the Ether value and kept the call data empty (`0x`).
 
 Since the transaction contained Ether and had empty call data, it automatically triggered the contract's `receive()` function.
-
-* * *
 
 ### Step 5 — Become the Owner
 
@@ -140,13 +132,162 @@ As a result, ownership was transferred to my player address.
 
 I successfully became the owner of the contract.
 
+### Step 6 — Verify Ownership
+
+I checked the owner again:
+
+```javascript
+await contract.owner()
+```
+
+The returned address matched my player address.
+
+This confirmed that I had successfully become the owner of the contract.
+
+* * *
+
+## What I Learned
+
+### 1. What is a `receive()` Function?
+
+The `receive()` function is a special function in Solidity used to handle incoming Ether transfers when a contract receives Ether with **empty call data**.
+
+Syntax:
+
+```solidity
+receive() external payable {
+    // Logic to execute when Ether is received
+}
+```
+
+Important points:
+
+- It must be declared `external`.
+- It must be declared `payable`.
+- It cannot have parameters or return values.
+- It is triggered when a contract receives Ether with empty call data.
+
+In this challenge, sending Ether with empty call data triggered the `receive()` function, allowing me to become the owner.
+
+### 2. What is a `fallback()` Function?
+
+The `fallback()` function is another special function in Solidity.
+
+It is executed when a contract receives a call that does not match any existing function, or when a call has no data and the contract does not have a `receive()` function.
+
+Syntax:
+
+```solidity
+fallback() external payable {
+    // Logic to execute when fallback is triggered
+}
+```
+
+Important points:
+
+- It must be declared `external`.
+- It can be declared `payable` if it needs to accept Ether.
+- It can be used to handle unknown function calls.
+- It can also receive Ether when no suitable `receive()` function exists.
+
+### 3. Difference Between `receive()` and `fallback()`
+
+| Condition | Function triggered |
+|---|---|
+| Empty call data and `receive()` exists | `receive()` |
+| Empty call data and no `receive()` exists | `fallback()` |
+| Non-empty call data that doesn't match any function | `fallback()` |
+| Non-empty call data matching an existing function | Matching function |
+
+A simple way to remember:
+
+- `receive()` handles plain Ether transfers with empty call data.
+- `fallback()` handles unmatched function calls and can also handle plain Ether transfers when `receive()` is absent.
+
+### 4. How Are They Triggered?
+
+Consider the following contract:
+
+```solidity
+contract Example {
+    receive() external payable {
+        // Executes for empty call data
+    }
+
+    fallback() external payable {
+        // Executes for unmatched calls
+    }
+}
+```
+
+**Case 1 — Sending Ether with empty call data**
+
+```javascript
+await sendTransaction({
+    from: player,
+    to: contract.address,
+    value: toWei("0.001", "ether"),
+    data: "0x"
+})
+```
+
+The `receive()` function is triggered.
+
+**Case 2 — Calling a non-existent function**
+
+If a transaction is sent with non-empty call data that does not match any function in the contract, the `fallback()` function is triggered.
+
+For example:
+
+```javascript
+await sendTransaction({
+    from: player,
+    to: contract.address,
+    value: toWei("0.001", "ether"),
+    data: "0x12345678"
+})
+```
+
+The `fallback()` function is triggered.
+
+### 5. Understanding the Vulnerability
+
+The vulnerability in this challenge was caused by inconsistent ownership checks.
+
+Inside `contribute()`, the contract checked whether my contribution was greater than the owner's contribution:
+
+```solidity
+if (contributions[msg.sender] > contributions[owner]) {
+    owner = msg.sender;
+}
+```
+
+However, inside `receive()`, the contract only checked whether I had contributed something previously and was sending Ether.
+
+```solidity
+require(msg.value > 0 && contributions[msg.sender] > 0);
+owner = msg.sender;
+```
+
+It did not compare my contribution with the owner's contribution.
+
+Because of this, I could bypass the contribution-based ownership condition and become the owner by sending a very small amount of Ether.
+
+### 6. Key Takeaway
+
+- `receive()` handles incoming Ether transfers with empty call data.
+- `fallback()` handles unmatched function calls and can also handle Ether transfers.
+- Both functions can execute important contract logic.
+- Ownership checks must be consistent across every function that can modify ownership.
+
+A contract should never allow an unauthorized user to become the owner simply by sending Ether.
+
 * * *
 
 ## Challenge Completed
 
 The challenge was successfully completed by first contributing a very small amount of Ether and then sending Ether directly to the contract with empty call data.
 
-This triggered the `receive()` function, which transferred ownership to my address.
+This triggered the `receive()` function, which transferred ownership to my player address.
 
-The important observation was that the `receive()` function did not enforce the same contribution comparison used in the `contribute()` function.
-
+After becoming the owner, I successfully completed the challenge.
